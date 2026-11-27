@@ -2,7 +2,7 @@
 
 ## Overview
 
-A Google-Calendar-like web application built with **Next.js 15** (App Router) for visualizing and managing room (salon) reservations in an educational institution (likely a university in Uruguay). It integrates with an external legacy system (GeneXus-based) via **JWT authentication** and **iframes** for detailed reservation views.
+A Google-Calendar-like web application built with **Next.js 15** (App Router) for visualizing and managing room (salon) reservations in an educational institution (likely a university in Uruguay). It integrates with an external legacy system (GeneXus-based) via **JWT token handoff through `postMessage`** and **iframes** for detailed reservation views. The token is stored client-side and forwarded to iframes; the app does not currently perform server-side JWT signature verification.
 
 ---
 
@@ -12,7 +12,7 @@ A Google-Calendar-like web application built with **Next.js 15** (App Router) fo
 - **Real-time Updates**: Adaptive polling (`useReservasPolling`) with exponential backoff for live event updates.
 - **Filters**: Sidebar filters by room (salon), subject (materia/curso), and reservation type.
 - **Color Legend**: Floating button showing a legend of reservation type colors and career (carrera) colors.
-- **JWT Authentication**: Token received via `postMessage` from a parent window (legacy system), stored in `localStorage`, and forwarded to iframes.
+- **JWT Token Integration**: Token received via `postMessage` from a parent window (legacy system), stored in `localStorage`, decoded client-side for basic auth state, and forwarded to iframes. No server-side token verification is implemented in API routes.
 - **Reservation Requests**: Form with date/time pickers, subject/type selects, Zod validation, and server actions.
 - **Event Details**: Popover summary + authenticated iframe to external system for detailed view.
 - **Responsive Design**: Toggleable sidebar, floating mobile menu, floating "+" button for reservation creation.
@@ -34,12 +34,12 @@ A Google-Calendar-like web application built with **Next.js 15** (App Router) fo
 | **Migrations** | Drizzle Kit 0.31.10 |
 | **Database** | MySQL (dev) / MariaDB SkySQL (prod) |
 | **Forms** | react-hook-form + @hookform/resolvers + Zod |
-| **Auth** | jsonwebtoken + bcryptjs (client-side token decode, postMessage) |
+| **Auth** | `postMessage` token handoff + `localStorage` + client-side `atob()` decode; `jsonwebtoken` and `bcryptjs` are present in dependencies but not currently used in app code |
 | **Dates** | dayjs 1.11.20 |
 | **HTTP** | Native fetch (polling), SWR 2.4.1 |
 | **Notifications** | sonner 2.0.7 |
 | **Testing** | Vitest 4.1.8, @testing-library/react 16.3.0, @vitejs/plugin-react 6.0.2 |
-| **Package Manager** | npm (Docker), pnpm (Netlify) |
+| **Package Manager** | pnpm for local/CI workflows (`pnpm-lock.yaml`, GitHub Actions); npm in Docker image/build |
 | **Dev Tools** | ESLint, Prettier + prettier-plugin-tailwindcss |
 
 ---
@@ -51,25 +51,27 @@ A Google-Calendar-like web application built with **Next.js 15** (App Router) fo
 - **Dockerfile**: Two-stage build with `node:18-alpine`. Uses `npm prune --omit=dev` in builder stage, copies `node_modules` directly to runner. Exposes port 3000.
 - **docker-compose.yml**: Builds from Dockerfile, loads `.env.test`, connects to external `localstack-net` network.
 - **deploy.sh**: Simple start/stop script using `nohup`/`pkill`.
-- **`.env.test`**: MySQL via Docker network IP `172.21.0.3:3306`.
+- **`.env.test` (referenced, not tracked)**: `docker-compose.yml` expects this file for Docker runs, but it is not present in the repository. Use `.env.example` as a template and create the needed env file locally.
 
 ### Producción (VM manual)
 
 - Servicio systemd que ejecuta `pnpm start` en el puerto 3000.
-- Build previo con `pnpm build`, Node.js 22+.
+- Build previo con `pnpm build`.
+- Runtime documentado: Node.js 22+ (nota: la imagen Docker usa `node:18-alpine`, hay diferencia entre entorno Docker y despliegue manual/VM).
 - Variables de entorno en `/etc/calendar/.env` o similar.
 
 ### CI/CD
 
-- **GitHub Actions** (`.github/workflows/update-version.yml`): On tag push (`vX.Y.Z`), bumps version and builds. Deployment steps are placeholders.
+- **GitHub Actions** (`.github/workflows/update-version.yml`): On tag push matching `[0-9]+.[0-9]+.[0-9]+` (no `v` prefix), sets a dummy `DATABASE_URL`, updates `package.json` version from the tag, runs `pnpm build`, and creates a GitHub Release with generated notes. No deployment step is defined.
 
 ### Environments
 
 | File | Purpose |
 |---|---|
-| `.env.local` | Dev: MySQL via `host.docker.internal:3306`, JWT config |
-| `.env.production` | Production: MariaDB SkySQL with SSL |
-| `.env.test` | Docker: MySQL via `172.21.0.3:3306` |
+| `.env.example` | Template with base env vars (`NODE_ENV`, `DATABASE_URL`, `PORT`, `JWT_*`) |
+| `.env.local` | Local dev env file (present in repo workspace; values not documented here) |
+| `.env.production` | Production env file (present in repo workspace; values not documented here) |
+| `.env.test` | Referenced by Docker Compose but not tracked in the repository |
 
 ---
 
@@ -89,9 +91,10 @@ app/                          # Next.js App Router
 components/
 ├── auth/                     # PostMessageAuth
 ├── footer/                   # Footer, ReservationLegend
-├── header/                   # Header, navigation, view selector
-├── sidebar/                  # Sidebar, filters, mini-calendar, floating sidebar
+├── header/                   # Header, navigation, view selector, FloatingMenu
+├── sidebar/                  # Sidebar, filters, mini-calendar, FloatingSideBar
 ├── ui/                       # shadcn/ui primitives
+├── add-user.tsx              # Empty file (unused)
 ├── day-view.tsx              # Room x Hour grid
 ├── week-view.tsx             # 7-column week time grid
 ├── month-view.tsx            # Month grid
@@ -100,6 +103,9 @@ components/
 ├── event-summary-popover.tsx # Event details + iframe
 ├── event-list-popover.tsx    # "+N más" event list
 └── MainView.tsx              # Orchestrator component
+
+context/
+└── AuthContext.tsx           # Client-side auth state from localStorage token
 
 db/
 ├── schema.ts                 # Drizzle ORM schema (7 tables)
@@ -112,6 +118,7 @@ hooks/
 └── usePostMessageAuth.ts     # JWT postMessage listener
 
 lib/
+├── axios.ts                  # Legacy axios client, fully commented out
 ├── data.ts                   # DB queries
 ├── store.ts                  # Zustand stores
 ├── utils.ts                  # cn(), color utilities, hexToRgb, luminance, contrast
@@ -145,7 +152,7 @@ tests/                        # Vitest test files (102 tests, 9 files)
    - Extracted scroll constants to `lib/constants.ts` (`CALENDAR_CONFIG`), used in `day-view.tsx` and `week-view.tsx`.
    - Replaced brittle `#start-hour-7` ID with `[data-hour]` attribute in `week-view.tsx`.
 
-2. **Dead Code**: `lib/axios.ts` fully commented out, `components/header/UserProfile.tsx` is a duplicate of `FloatingSideBar.tsx` and never imported, `add-user.tsx` is empty.
+2. **Dead Code / Unused Artifacts**: `lib/axios.ts` is fully commented out; `components/header/UserProfile.tsx` is not imported (it resembles `components/sidebar/FloatingSideBar.tsx` but is a simpler variant, not an exact duplicate); `components/add-user.tsx` is empty. Also, `jsonwebtoken` and `bcryptjs` remain in dependencies but have no current app-code usage.
 
 3. ~~**Missing Loading/Error States**: No `Suspense` boundaries, no loading spinner for initial event load, no global toast system (sonner installed but unused).~~ ✅ **Resolved**
    - Added `isLoading` / `error` to EventStore in `lib/store.ts`.
@@ -169,16 +176,16 @@ tests/                        # Vitest test files (102 tests, 9 files)
    | **P3** | API routes (`/api/reservas`, `/api/carreras`) | Respuestas HTTP, errores | Alta — servidor HTTP |
    | **P3** | `useReservasPolling.ts` | Exponential backoff, polling loop | Media — fetch/setInterval mocks |
 
-6. **No Auth on API Routes**: `/api/reservas`, `/api/reservas/version`, `/api/carreras` have no authentication checks.
+6. **No Auth on API Routes**: `/api/reservas`, `/api/reservas/version`, `/api/carreras` have no authentication/authorization checks. This is consistent with the current client-side token handoff model, but it leaves read endpoints unauthenticated.
 
 ### Low Priority
 
 7. **Polling Version Cursor**: Uses `lastCreatedAt` timestamp — events with the same timestamp could be missed. A monotonically increasing ID would be more reliable.
 
-8. **Auth Fragility**: Client-side token decode with `atob()`, no server-side signature verification, full page reload on token receipt.
+8. **Auth Fragility**: Client-side token decode with `atob()` (no signature verification), token stored in `localStorage`, full page reload on token receipt, and no server-side validation of the token for API access.
 
 9. **No Data Refresh After Creation**: After submitting a reservation request, the calendar doesn't reflect the change until the legacy system processes it.
 
 10. **Docker Compose External Network**: Requires pre-existing `localstack-net` network — not documented, cannot run standalone.
 
-11. **Netlify vs Docker Build Command**: Netlify uses `pnpm run build` but Docker uses `npm install`/`npm run build`. No `pnpm` in Docker image.
+11. **Package Manager / Runtime Drift**: CI and repo lockfile are pnpm-based, while Docker builds with npm (`npm install`/`npm run build`) and `node:18-alpine`. The documented manual VM runtime is Node 22+. This drift increases environment mismatch risk.
