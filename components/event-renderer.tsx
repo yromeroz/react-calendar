@@ -42,7 +42,7 @@ export function EventRenderer({ date, view, events }: EventRendererProps) {
       : "px-2 py-1 h-8"; 
 
   return (
-    <div className={view === "week" || view === "day" ? "flex flex-col items-start gap-1 py-1" : ""}>
+    <div className={view === "week" || view === "day" ? "flex flex-col items-start gap-1 py-1" : "w-full"}>
       {visibleEvents.map((event) => { 
         const eventName = event.name !== "" ? event.name : "-";
         const eventColor = event.color !== "" ? event.color : "#98b8ff"; // Default to blue if not found
@@ -60,8 +60,9 @@ export function EventRenderer({ date, view, events }: EventRendererProps) {
               e.stopPropagation();
               openEventSummary(event);
             }}
-            // apply inline-block + box-border in week view so events don't expand the cell width
-            className={`cursor-pointer rounded-sm border-2 border-gray-400 focus:outline-none text-xs md:text-sm transition-colors ${(view === "month" || view === "week") ? "inline-block box-border w-[150px] overflow-hidden auto-white-space: all-content" : "w-full"}`}
+            // Constrain the chip to its cell so the full outline stays visible
+            // and only the text truncates (a fixed width used to overflow).
+            className={`cursor-pointer rounded-sm border-2 border-gray-400 focus:outline-none text-xs md:text-sm transition-colors ${view === "day" ? "w-full" : "inline-block box-border w-full max-w-full overflow-hidden"}`}
             style={{
               "--event-color": darker,
               "--hover-color": lighter,

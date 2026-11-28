@@ -1,3 +1,5 @@
+"use client";
+
 import { getHours, getWeekDays } from "@/lib/getTime";
 import { useDateStore, useEventStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -5,13 +7,12 @@ import { CALENDAR_CONFIG } from "@/lib/constants";
 import dayjs from "dayjs";
 import es from "dayjs/locale/es";
 import React, { useEffect, useState, useRef } from "react";
-import { ScrollArea } from "./ui/scroll-area";
 import { EventRenderer } from "./event-renderer";
+import CalendarShell from "./calendar-shell";
 
 export default function WeekView() {
   const [currentTime, setCurrentTime] = useState(dayjs());
-  const { openPopover, events } = useEventStore();
-
+  const { events } = useEventStore();
   const { userSelectedDate, setDate } = useDateStore();
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -20,7 +21,7 @@ export default function WeekView() {
     const timer = setTimeout(() => {
       if (!scrollContainerRef.current) return;
       const scrollArea = scrollContainerRef.current.closest(
-        "[data-radix-scroll-area-viewport]",
+        "[data-calendar-scroll]",
       ) as HTMLElement | null;
 
       if (!scrollArea) return;
@@ -35,7 +36,9 @@ export default function WeekView() {
         const hourEl = scrollContainerRef.current.querySelector(
           "[data-hour-row]",
         ) as HTMLElement | null;
-        const hourHeight = hourEl ? hourEl.getBoundingClientRect().height : 96;
+        const hourHeight = hourEl
+          ? hourEl.getBoundingClientRect().height
+          : 96;
         scrollArea.scrollTop = CALENDAR_CONFIG.scrollToHour * hourHeight;
       }
     }, 50);
@@ -47,105 +50,125 @@ export default function WeekView() {
     return () => {
       clearTimeout(timer);
       clearInterval(interval);
-    };  
+    };
   }, []);
 
+  const allWeekDays = getWeekDays(userSelectedDate).map((day, index) => ({
+    ...day,
+    weekIndex: index,
+  }));
+
+  // Always render all 7 days; horizontal scroll handles narrow viewports.
+  // The gutter must be wide enough for the "GMT-04:00" label and its sticky
+  // cells must sit flush with the scrollport edge (no left padding), otherwise
+  // they drift left while scrolling and cover the first day column.
+  const GUTTER_WIDTH = 72; // 4.5rem
+  const HOUR_COL_MIN_WIDTH = 72;
+  const gridCols = `4.5rem repeat(7, minmax(${HOUR_COL_MIN_WIDTH}px, 1fr))`;
+  const contentMinWidth = `${GUTTER_WIDTH + 8 + 7 * HOUR_COL_MIN_WIDTH}px`;
+
   return (
-    <>
-      <div className="h-[clamp(4rem,10vh,6rem)] grid grid-cols-[auto_1fr_1fr_1fr_1fr_1fr_1fr_1fr] place-items-center pl-4 py-1 border-2 rounded-2xl">
-        <div className="w-16 border-r border-gray-300">
-          <div className="flex items-center h-full justify-center">
-            <div className="text-xs text-gray-600">GMT{dayjs().format("Z")}</div>
-          </div>
-        </div>
-
-        {/* Week View Header */}
-
-        {getWeekDays(userSelectedDate).map(({ currentDate, today }, index) => (
-          <div key={index} className="h-full flex flex-col justify-center items-center">
-            <div className={cn("text-[clamp(0.625rem,1.5vmin,0.75rem)]", today && "text-blue-600")}>
-              {currentDate.locale(es).format("ddd").toUpperCase()}
-            </div>
-            <div
-              className={cn(
-                "h-10 w-10 rounded-full flex items-center justify-center text-[clamp(0.75rem,3vmin,1.25rem)]",
-                today && "bg-blue-600 text-white",
-              )}
-            >
-              {currentDate.format("DD")}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Time Column & Corresponding Boxes of time per each date  */}
-
-      <ScrollArea className="h-[75vh] border-2 rounded-2xl">
+    <CalendarShell
+      header={
         <div
-          ref={scrollContainerRef}
-          className="grid grid-cols-[auto_1fr_1fr_1fr_1fr_1fr_1fr_1fr] pl-4 py-2"
+          className="grid items-center border-b border-gray-200 bg-white py-1 pr-2"
+          style={{ gridTemplateColumns: gridCols, minWidth: contentMinWidth }}
         >
-          {/* Time Column */}
-          <div className="w-16 border-r border-gray-300 overflow-visible">
-            {getHours.map((hour, index) => (
-              <div
-                key={index}
-                data-hour={hour.format("H")}
-                data-hour-row
-                className="relative h-24"
-              >
-                <div className="absolute left-1/2 top-0 -translate-x-1/2 -translate-y-1/2 text-xs text-gray-600 whitespace-nowrap">
-                  {hour.format("h:mm")}{'\u00A0'}{hour.format("A")}
-                </div>
-              </div>
-            ))}
+          <div className="sticky left-0 top-0 z-30 flex h-full w-[4.5rem] items-center justify-center overflow-hidden border-r border-gray-300 bg-white shadow-sm">
+            <span className="whitespace-nowrap px-1 text-[11px] leading-none text-gray-600">
+              GMT{dayjs().format("Z")}
+            </span>
           </div>
 
-          {/* Week Days Corresponding Boxes */}
-
-          {getWeekDays(userSelectedDate).map(
-            ({ isCurrentDay, today }, index) => {
-              const dayDate = userSelectedDate
-                .startOf("week")
-                .add(index, "day");
-
-              return (
-                <div key={index} className="relative border-r border-gray-300">
-                  {getHours.map((hour, i) => (
-                    <div
-                      key={i}
-                      data-hour-row
-                      className="relative flex h-24 cursor-pointer flex-col items-start gap-y-1 border-b border-gray-300 hover:bg-gray-100"
-                      onClick={() => {
-                        setDate(dayDate.hour(hour.hour()));
-                        // openPopover();
-                      }}
-                    >
-                      <div className="w-full min-h-24">
-                        <EventRenderer
-                          events={events}
-                          date={dayDate.hour(hour.hour())}
-                          view="week"
-                        />
-                      </div>
-                    </div>
-                  ))}
-                  {/* Current time indicator */}
-
-                  {isCurrentDay(dayDate) && today && (
-                    <div
-                      className={cn("absolute h-0.5 w-full bg-red-500")}
-                      style={{
-                        top: `${((currentTime.hour() + currentTime.minute() / 60) / 24) * 100}%`,
-                      }}
-                    />
-                  )}
-                </div>
-              );
-            },
-          )}
+          {allWeekDays.map(({ currentDate, today, weekIndex }) => (
+            <div
+              key={weekIndex}
+              className="flex h-full flex-col items-center justify-center"
+            >
+              <div
+                className={cn(
+                  "text-[clamp(0.75rem,1.5vmin,0.875rem)]",
+                  today && "text-blue-600",
+                )}
+              >
+                {currentDate.locale(es).format("ddd").toUpperCase()}
+              </div>
+              <div
+                className={cn(
+                  "flex h-10 w-10 items-center justify-center rounded-full text-[clamp(0.75rem,3vmin,1.25rem)]",
+                  today && "bg-blue-600 text-white",
+                )}
+              >
+                {currentDate.format("DD")}
+              </div>
+            </div>
+          ))}
         </div>
-      </ScrollArea>
-    </>
+      }
+    >
+      <div
+        ref={scrollContainerRef}
+        className="grid py-2 pr-2"
+        style={{ gridTemplateColumns: gridCols, minWidth: contentMinWidth }}
+      >
+        <div className="sticky left-0 z-10 w-[4.5rem] border-r border-gray-300 bg-white">
+          {getHours.map((hour, index) => (
+            <div
+              key={index}
+              data-hour={hour.format("H")}
+              data-hour-row
+              className="relative h-12 md:h-24"
+            >
+              <div className="absolute left-1/2 top-0 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap text-xs text-gray-600">
+                {hour.format("h:mm")}
+                {"\u00A0"}
+                {hour.format("A")}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {allWeekDays.map(({ isCurrentDay, today, weekIndex }) => {
+          const dayDate = userSelectedDate
+            .startOf("week")
+            .add(weekIndex, "day");
+
+          return (
+            <div
+              key={weekIndex}
+              className="relative border-r border-gray-300"
+            >
+              {getHours.map((hour, i) => (
+                <div
+                  key={i}
+                  data-hour-row
+                  className="relative flex h-12 cursor-pointer flex-col items-start gap-y-1 border-b border-gray-300 hover:bg-gray-100 md:h-24"
+                  onClick={() => {
+                    setDate(dayDate.hour(hour.hour()));
+                  }}
+                >
+                  <div className="min-h-12 w-full md:min-h-24">
+                    <EventRenderer
+                      events={events}
+                      date={dayDate.hour(hour.hour())}
+                      view="week"
+                    />
+                  </div>
+                </div>
+              ))}
+
+              {isCurrentDay(dayDate) && today && (
+                <div
+                  className={cn("absolute h-0.5 w-full bg-red-500")}
+                  style={{
+                    top: `${((currentTime.hour() + currentTime.minute() / 60) / 24) * 100}%`,
+                  }}
+                />
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </CalendarShell>
   );
 }

@@ -15,9 +15,7 @@ export default function MonthViewBox({
   const { userSelectedDate, setDate } = useDateStore();
 
   if (!day) {
-    return (
-      <div className="h-12 w-full border md:h-28 md:w-full lg:h-full"></div>
-    );
+    return <div className="h-full min-h-0 w-full bg-white"></div>;
   }
 
   // const isFirstDayOfMonth = day.date() === 1;
@@ -34,7 +32,10 @@ export default function MonthViewBox({
   return (
     <div
       className={cn(
-        "group relative flex flex-col items-start gap-y-2 border min-h-24 max-h-44 overflow-y-auto",
+        // No max-height and no min-height here: the month grid sizes each row
+        // with minmax(0, 1fr), so any cap made the cell shorter than its track
+        // and the gray grid background showed through as extra bands.
+        "group relative flex h-full min-h-0 flex-col items-start gap-y-1 overflow-hidden bg-white",
         "transition-all hover:bg-gray-50 ",
       )}
       onClick={handleClick}
@@ -47,7 +48,7 @@ export default function MonthViewBox({
         )} */}
         <h4
           className={cn(
-            "text-start text-[clamp(0.625rem,2.5vmin,0.875rem)] pl-2 pt-1",
+            "text-start text-[clamp(0.75rem,2.5vmin,1rem)] pl-2 pt-1",
             isToday &&
               "flex h-8 w-8 justify-items-start justify-start rounded-full bg-blue-600 text-white",
             isOutsideMonth && "text-gray-400",  

@@ -134,7 +134,7 @@ export default function HeaderLeft() {
   };
 
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex min-w-0 items-center gap-3">
       {/* Sidebar Toggle and Calendar Icon */}
       <div className="hidden items-center lg:flex">
         <Button
@@ -178,7 +178,7 @@ export default function HeaderLeft() {
       </div>
 
       {/* Current Month and Year Display */}
-      <h1 className="text-[clamp(0.75rem,4vmin,1.25rem)] font-semibold">
+      <h1 className="min-w-0 truncate text-base font-semibold sm:text-lg lg:text-xl">
         {capitalizeFirstLetter(
           dayjs(new Date(userSelectedDate.year(), selectedMonthIndex))
                 .locale(es)
