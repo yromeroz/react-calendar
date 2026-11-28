@@ -77,7 +77,7 @@ export default function MainView({ filtersData, reservasUrl }: Props) {
   return (
     <div className="mx-3 flex bg-blue-50">
       <SideBar />
-      <div className="flex-1 px-2 pb-2">
+      <div className="min-w-0 flex-1 pb-2">
         {isLoading ? (
           <div className="flex h-[75vh] items-center justify-center">
             <div className="flex flex-col items-center gap-3">
