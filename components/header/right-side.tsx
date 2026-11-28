@@ -22,10 +22,10 @@ export default function HeaderRight() {
 
   return (
     <>
-    <div className="flex items-center space-x-4 pr-4"
+    <div className="flex shrink-0 items-center space-x-4 pr-4"
     title="Elegir vista del calendario">
       <Select onValueChange={(v) => setView(v)}>
-        <SelectTrigger className="w-[clamp(2.5rem,20vmin,6.5rem)] h-[clamp(1rem,7vmin,2.5rem)] text-[clamp(0.625rem,2.5vmin,1rem)] border-2 border-gray-300 focus:outline-none rounded-full hover:bg-blue-100 hover:border-blue-500">
+        <SelectTrigger className="h-9 w-[4.5rem] rounded-full border-2 border-gray-300 text-xs hover:border-blue-500 hover:bg-blue-100 focus:outline-none sm:h-10 sm:w-24 sm:text-sm lg:w-28">
           <SelectValue placeholder="Día" />
         </SelectTrigger>
         <SelectContent>
